@@ -1,12 +1,5 @@
-import React from 'react';
-import Login from './Components/Auth/Login'; 
-
 function App() {
-  return (
-    <div>
-      <Login />
-    </div>
-  );
+  return null;
 }
 
 export default App;

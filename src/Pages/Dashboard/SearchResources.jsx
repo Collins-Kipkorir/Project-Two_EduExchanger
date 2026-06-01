@@ -1,25 +1,70 @@
-import React, { useState, useMemo } from 'react';
-import { Search, Download, BookOpen, FileText, Filter, X } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Search, Download, BookOpen, FileText, X } from 'lucide-react';
+import { API_BASE } from '../../services/api';
 
 export function SearchResources() {
-  // Mock data since we are using inline styles and no external context for this block
-  const [resources] = useState([
-    { id: '1', title: 'Network Security Fundamentals', subject: 'Computer Networks', type: 'notes', uploadedBy: 'Collins', downloads: 12, date: '2026-03-15' },
-    { id: '2', title: 'Data Structures CAT 1 2025', subject: 'Data Structures', type: 'past-papers', uploadedBy: 'Admin', downloads: 45, date: '2026-03-10' },
-    { id: '3', title: 'React Hooks Deep Dive', subject: 'Software Engineering', type: 'notes', uploadedBy: 'Project Partner', downloads: 8, date: '2026-03-20' },
-  ]);
-
+  const [resources, setResources] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('all');
 
-  const filteredResources = useMemo(() => {
-    return resources.filter(resource => {
-      const matchesSearch = resource.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          resource.subject.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesType = filterType === 'all' || resource.type === filterType;
-      return matchesSearch && matchesType;
-    });
-  }, [resources, searchQuery, filterType]);
+  useEffect(() => {
+    const fetchResources = async () => {
+      const token = localStorage.getItem('token');
+      const userData = JSON.parse(localStorage.getItem('user') || '{}');
+      console.log('Token present:', !!token);
+      const params = new URLSearchParams();
+      if (searchQuery) params.append('search', searchQuery);
+      if (filterType !== 'all') params.append('category', filterType);
+      
+      try {
+        const response = await fetch(`http://localhost:8080/api/resources/search.php?${params}`, {
+          headers: { 
+            'Authorization': `Bearer ${token}`,
+            'X-Test-User': `${userData.id}:${userData.role}`
+          }
+        });
+        console.log('Response status:', response.status);
+        const data = await response.json();
+        console.log('Search response:', data);
+        const list = data?.data?.resources || data?.resources || [];
+        console.log('Resources list:', list);
+        setResources(list);
+      } catch (err) {
+        console.error('Failed to fetch resources:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchResources();
+  }, [searchQuery, filterType]);
+
+  const handleDownload = async (resourceId, fileName) => {
+    try {
+      const token = localStorage.getItem('token');
+      const userData = JSON.parse(localStorage.getItem('user') || '{}');
+      const response = await fetch(API_BASE + `/api/files/download.php?id=${resourceId}`, {
+        headers: { 
+          'Authorization': `Bearer ${token}`,
+          'X-Test-User': `${userData.id}:${userData.role}`
+        }
+      });
+      
+      if (!response.ok) {
+        alert('Failed to download file');
+        return;
+      }
+      
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      window.open(url, '_blank');
+    } catch (err) {
+      console.error('Download error:', err);
+      alert('Failed to download file');
+    }
+  };
+
+  const filteredResources = resources;
 
   const styles = {
     container: { color: 'white', fontFamily: 'Inter, sans-serif' },
@@ -127,23 +172,23 @@ export function SearchResources() {
               background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)',
               display: 'flex', alignItems: 'center', justifyContent: 'center'
             }}>
-              {resource.type === 'notes' ? <BookOpen color="white" size={28} /> : <FileText color="white" size={28} />}
+              {resource.category_slug === 'notes' ? <BookOpen color="white" size={28} /> : <FileText color="white" size={28} />}
             </div>
 
             <div style={{ flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
                 <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 'bold' }}>{resource.title}</h3>
-                <span style={styles.badge(resource.type)}>{resource.type.replace('-', ' ')}</span>
+                <span style={styles.badge(resource.category_slug)}>{resource.category}</span>
               </div>
               <div style={{ color: '#94a3b8', fontSize: '0.9rem' }}>
-                {resource.subject} • Uploaded by {resource.uploadedBy}
+                {resource.subject_code} • Uploaded by {resource.uploaded_by}
               </div>
             </div>
 
             <div style={{ textAlign: 'right' }}>
-              <div style={{ color: '#94a3b8', fontSize: '0.8rem', marginBottom: '8px' }}>{resource.downloads} Downloads</div>
-              <button style={styles.downloadBtn} onClick={() => alert('Processing Download...')}>
-                <Download size={18} /> Download
+              <div style={{ color: '#94a3b8', fontSize: '0.8rem', marginBottom: '8px' }}>{resource.downloads || 0} Downloads</div>
+              <button style={styles.downloadBtn} onClick={() => handleDownload(resource.id, resource.title)}>
+                <Download size={18} /> Download for 20 EB
               </button>
             </div>
           </div>
